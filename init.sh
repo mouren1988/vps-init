@@ -11,6 +11,7 @@
 #   REGION=cn|overseas     强制地区（跳过自动探测）
 #   SKIP_REBOOT=1          安装 Xanmod 后不自动重启
 #   SKIP_XANMOD=1          跳过 Xanmod 内核安装
+#   FORCE_XANMOD=1         强制安装（忽略容器环境检测）
 #   SKIP_DNS=1             跳过加密 DNS
 #   GITHUB_PROXY=...       强制 GitHub 加速前缀（默认按 REGION 自动选择）
 #===================================================================
@@ -397,15 +398,69 @@ setup_dns() {
   lock_dns_files
 }
 
-install_xanmod() {
+# 容器共享宿主机内核，无法自行更换；仅 KVM/QEMU 等完整虚拟机或物理机适合装 Xanmod
+# 返回 0 = 应跳过（并向 stdout 打印原因）；返回 1 = 可以安装
+detect_xanmod_skip_reason() {
+  local virt=""
+
   if [ "${SKIP_XANMOD:-0}" = "1" ]; then
-    warn "已跳过 Xanmod 安装 (SKIP_XANMOD=1)"
+    echo "SKIP_XANMOD=1"
+    return 0
+  fi
+  if [ "${FORCE_XANMOD:-0}" = "1" ]; then
     return 1
   fi
+
+  if command -v systemd-detect-virt >/dev/null 2>&1; then
+    if systemd-detect-virt --quiet --container 2>/dev/null; then
+      virt="$(systemd-detect-virt 2>/dev/null || echo container)"
+      echo "容器环境 (${virt})，与宿主机共享内核"
+      return 0
+    fi
+  fi
+
+  if [ -f /.dockerenv ]; then
+    echo "Docker 容器，无法更换独立内核"
+    return 0
+  fi
+
+  if tr '\0' '\n' < /proc/1/environ 2>/dev/null | grep -qE '^container=(lxc|podman|docker)'; then
+    virt="$(tr '\0' '\n' < /proc/1/environ | sed -n 's/^container=//p' | head -n1)"
+    echo "容器环境 (${virt})，与宿主机共享内核"
+    return 0
+  fi
+
+  if [ -d /dev/lxd ] || [ -f /dev/.lxc-boot-id ]; then
+    echo "LXC/LXD 容器，与宿主机共享内核"
+    return 0
+  fi
+
+  # OpenVZ / Virtuozzo
+  if [ -d /proc/vz ] && [ -f /proc/user_beancounters ]; then
+    echo "OpenVZ/Virtuozzo 容器，无法更换独立内核"
+    return 0
+  fi
+
+  return 1
+}
+
+install_xanmod() {
+  local skip_reason=""
+  if skip_reason="$(detect_xanmod_skip_reason)"; then
+    warn "已跳过 Xanmod：${skip_reason}"
+    return 1
+  fi
+
   log "[6/6] 从 GitHub Releases 安装 Xanmod (linux-xanmod-x64v3)..."
 
   if uname -r | grep -qi xanmod; then
     ok "当前内核已是 Xanmod ($(uname -r))，跳过安装"
+    return 1
+  fi
+
+  # amd64 x64v3 需要较新 CPU；无法检测时仍尝试安装
+  if [ -r /proc/cpuinfo ] && ! grep -qw avx2 /proc/cpuinfo; then
+    warn "CPU 可能不支持 x64v3 (缺 AVX2)，跳过 Xanmod；可用 FORCE_XANMOD=1 强制尝试"
     return 1
   fi
 

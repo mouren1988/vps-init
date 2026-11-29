@@ -28,8 +28,11 @@ bash <(curl -fsSL https://cdn.jsdmirror.com/gh/mouren1988/vps-init@main/init.sh)
 | `REGION=cn` / `REGION=overseas` | 强制地区，跳过自动探测 |
 | `SKIP_REBOOT=1` | 装完 Xanmod 不自动重启 |
 | `SKIP_XANMOD=1` | 跳过内核安装 |
+| `FORCE_XANMOD=1` | 强制安装内核（忽略 LXC/Docker 等容器检测） |
 | `SKIP_DNS=1` | 跳过加密 DNS |
 | `GITHUB_PROXY=...` | 强制 GitHub 加速前缀；海外可设 `GITHUB_PROXY=` 关闭 |
+
+> LXC / Docker / OpenVZ 等容器会**自动跳过** Xanmod（共享宿主机内核，换了也无法生效）。KVM 等完整虚拟机才会下载安装。
 
 示例：
 
