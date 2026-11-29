@@ -21,6 +21,23 @@ bash <(curl -fsSL https://gh-proxy.org/https://raw.githubusercontent.com/mouren1
 bash <(curl -fsSL https://cdn.jsdmirror.com/gh/mouren1988/vps-init@main/init.sh)
 ```
 
+新机若还没有 `curl`（无法直接 `curl | bash`），先装再跑，或改用 `wget`：
+
+```bash
+# 推荐：先装 curl 再执行（海外）
+apt-get update && apt-get install -y curl && \
+bash <(curl -fsSL https://raw.githubusercontent.com/mouren1988/vps-init/main/init.sh)
+
+# 或用 wget（海外）
+bash <(wget -qO- https://raw.githubusercontent.com/mouren1988/vps-init/main/init.sh)
+
+# 国内 + 无 curl
+apt-get update && apt-get install -y curl && \
+bash <(curl -fsSL https://gh-proxy.org/https://raw.githubusercontent.com/mouren1988/vps-init/main/init.sh)
+```
+
+> 脚本进入后也会检测并自动 `apt-get install curl`；但**拉取脚本本身**仍需要本机已有 `curl` 或 `wget` 之一。
+
 ### 可选环境变量
 
 | 变量 | 说明 |

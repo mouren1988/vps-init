@@ -52,6 +52,24 @@ need_debian() {
   ok "系统: Debian ${VERSION_ID:-?} ($CODENAME) / $ARCH"
 }
 
+# 新机可能只有 wget / 甚至两者都没有：优先 apt 装 curl
+ensure_curl() {
+  if command -v curl >/dev/null 2>&1; then
+    return 0
+  fi
+  log "未检测到 curl，正在自动安装..."
+  export DEBIAN_FRONTEND=noninteractive
+  # 先清掉可能损坏的 xanmod 源，避免 apt update 失败
+  rm -f /etc/apt/sources.list.d/xanmod-release.list \
+        /etc/apt/sources.list.d/xanmod-release.sources \
+        /etc/apt/keyrings/xanmod-archive-keyring.gpg \
+        /usr/share/keyrings/xanmod-archive-keyring.gpg 2>/dev/null || true
+  apt-get update
+  apt-get install -y curl ca-certificates
+  command -v curl >/dev/null 2>&1 || die "自动安装 curl 失败，请手动执行: apt-get install -y curl"
+  ok "curl 已安装"
+}
+
 # 探测能否直连 GitHub；失败则视为国内环境
 detect_region() {
   if [ -n "${REGION:-}" ]; then
@@ -90,7 +108,13 @@ resolve_url() {
 download() {
   local url="$1" out="$2"
   log "下载: $url"
-  curl -fL --connect-timeout 15 --max-time 900 --retry 3 --retry-delay 2 -o "$out" "$url"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --connect-timeout 15 --max-time 900 --retry 3 --retry-delay 2 -o "$out" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "$out" --timeout=900 --tries=3 "$url"
+  else
+    die "需要 curl 或 wget 才能下载文件"
+  fi
 }
 
 enable_bbr() {
@@ -533,6 +557,7 @@ maybe_reboot() {
 main() {
   need_root
   need_debian
+  ensure_curl
   detect_region
 
   # 国内默认启用 gh-proxy；海外保持空（可用环境变量覆盖）
