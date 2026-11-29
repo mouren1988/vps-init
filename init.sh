@@ -125,8 +125,37 @@ set_ipv4_prefer() {
   ok "已写入 precedence ::ffff:0:0/96 100"
 }
 
+# 清理残留/损坏的 Xanmod APT 源（缺密钥会导致 apt update 直接失败）
+# 本脚本改从 GitHub Releases 装内核，不需要官方源
+cleanup_xanmod_apt() {
+  local removed=0
+  local f
+  for f in \
+    /etc/apt/sources.list.d/xanmod-release.list \
+    /etc/apt/sources.list.d/xanmod-release.sources \
+    /etc/apt/sources.list.d/xanmod*.list \
+    /etc/apt/sources.list.d/xanmod*.sources
+  do
+    if [ -e "$f" ]; then
+      rm -f "$f"
+      removed=1
+    fi
+  done
+  rm -f /etc/apt/keyrings/xanmod-archive-keyring.gpg \
+        /usr/share/keyrings/xanmod-archive-keyring.gpg
+  # 兜底：sources.list 里若手写了 deb.xanmod.org 也注释掉
+  if [ -f /etc/apt/sources.list ] && grep -qE 'deb\.xanmod\.org' /etc/apt/sources.list 2>/dev/null; then
+    sed -i '/deb\.xanmod\.org/s/^[[:space:]]*/# /' /etc/apt/sources.list
+    removed=1
+  fi
+  if [ "$removed" -eq 1 ]; then
+    ok "已清理残留的 Xanmod APT 源（改用 Releases 安装内核）"
+  fi
+}
+
 install_packages() {
   log "[4/6] 安装常用软件..."
+  cleanup_xanmod_apt
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get install -y \
